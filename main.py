@@ -1,66 +1,70 @@
+"""Multi-source Dijkstra over up to 32 directed road networks.
+
+Reads the single /input/<id>.in file, writes /output/<id>.out with one
+line per map: reachable node count and sum of shortest distances from
+the nearest hub.
+"""
+
 import os
 from heapq import heappop, heappush
 
 
+def solve_map(data, pos):
+    n = data[pos]
+    m = data[pos + 1]
+    s = data[pos + 2]
+    pos += 3
+    hubs = data[pos:pos + s]
+    pos += s
+    if m == 0:
+        # No roads: only the distinct hubs themselves are reachable.
+        return len(set(hubs)), 0, pos
+    graph = [[] for _ in range(n)]
+    for _ in range(m):
+        u = data[pos]
+        v = data[pos + 1]
+        w = data[pos + 2]
+        pos += 3
+        graph[u].append((v, w))
+    dist = [-1] * n
+    heap = []
+    for hub in hubs:
+        if dist[hub] != 0:
+            dist[hub] = 0
+            heappush(heap, (0, hub))
+    while heap:
+        d, u = heappop(heap)
+        if d != dist[u]:
+            continue
+        for v, w in graph[u]:
+            nd = d + w
+            if dist[v] < 0 or nd < dist[v]:
+                dist[v] = nd
+                heappush(heap, (nd, v))
+    reached = 0
+    total = 0
+    for d in dist:
+        if d >= 0:
+            reached += 1
+            total += d
+    return reached, total, pos
+
+
 def main():
-    try:
-        name = os.listdir("/input")[0]
-        src = "/input/" + name
-        dst = "/output/" + name.rsplit(".", 1)[0] + ".out"
-    except OSError:
-        here = os.path.dirname(os.path.abspath(__file__))
-        name = os.listdir(here + "/input")[0]
-        src = here + "/input/" + name
-        os.makedirs(here + "/output", exist_ok=True)
-        dst = here + "/output/" + name.rsplit(".", 1)[0] + ".out"
-    with open(src, "rb") as f:
-        a = list(map(int, f.read().split()))
-    i = 1
-    out = []
-    push = heappush
-    pop = heappop
-    for _ in range(a[0]):
-        n = a[i]; m = a[i + 1]; s = a[i + 2]; i += 3
-        adj = [[] for _ in range(n)]
-        # Hubs are read after building edges would need a second pass over
-        # indices; remember where they are, then jump over the road lines.
-        hub_at = i
-        i += s
-        end = i + 3 * m
-        while i < end:
-            adj[a[i]].append(a[i + 1] << 20 | a[i + 2])
-            i += 3
-        dist = [1 << 62] * n
-        heap = []
-        for j in range(hub_at, hub_at + s):
-            h = a[j]
-            dist[h] = 0
-            heap.append(h)
-        settled = 0
-        while heap:
-            x = pop(heap)
-            d = x >> 13
-            u = x & 8191
-            if d != dist[u]:
-                continue
-            settled += 1
-            if settled == n:
-                break
-            for e in adj[u]:
-                nd = d + (e & 1048575)
-                v = e >> 20
-                if nd < dist[v]:
-                    dist[v] = nd
-                    push(heap, nd << 13 | v)
-        cnt = 0
-        total = 0
-        for d in dist:
-            if d != 1 << 62:
-                cnt += 1
-                total += d
-        out.append(f"{cnt} {total}")
-    with open(dst, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(out) + "\n")
+    names = [name for name in os.listdir("/input") if name.endswith(".in")]
+    name = names[0]
+    with open(os.path.join("/input", name), "rb") as handle:
+        data = list(map(int, handle.read().split()))
+    lines = []
+    pos = 1
+    for _ in range(data[0]):
+        reached, total, pos = solve_map(data, pos)
+        lines.append(f"{reached} {total}")
+    os.makedirs("/output", exist_ok=True)
+    out_name = name[:-3] + ".out"
+    with open(os.path.join("/output", out_name), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
 
 
-main()
+if __name__ == "__main__":
+    main()
